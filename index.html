@@ -69,7 +69,7 @@
   <noscript>
     <div style="margin:16px;padding:16px;border-radius:14px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-family:sans-serif;font-size:14px;line-height:1.5;">
       <strong>JavaScript is blocked in this viewer.</strong><br />
-      Android's built-in HTML Viewer blocks interactive apps. Please open this file in <strong>Chrome</strong> or <strong>Firefox</strong>, or host it free on <strong>Netlify Drop (app.netlify.com/drop)</strong> to use it like a native app on your phone.
+      Android's built-in HTML Viewer blocks interactive apps. Please open this file in <strong>Chrome</strong> or <strong>Firefox</strong>, or host it free on <strong>GitHub Pages / Netlify Drop</strong> to use it like a native app on your phone.
     </div>
   </noscript>
 
@@ -635,7 +635,7 @@
 
       <!-- Preview Mode Notice -->
       <div id="sandboxWarningNote" class="hidden mt-3 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 text-left leading-relaxed">
-        <strong>Preview Mode Detected:</strong> Embedded previews can block downloads &amp; Android's share menu. Use the copy/dialer option below, or open the standalone file in Chrome / Netlify Drop for 1-tap downloads.
+        <strong>Preview Mode Detected:</strong> Embedded previews can block downloads &amp; Android's share menu. Use the copy/dialer option below, or open your hosted GitHub Pages link in Chrome for 1-tap downloads.
       </div>
 
       <div class="mt-4 flex flex-col gap-2.5">
@@ -684,19 +684,25 @@
     <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 p-5">
       <h4 class="text-base font-bold text-slate-900">AI Scanner Settings</h4>
       <p class="text-xs text-slate-500 mt-1 leading-relaxed">
-        CardVault uses <strong>Gemini Vision AI</strong> for the highest accuracy, and automatically falls back to built-in <strong>Offline OCR</strong>. If you host this file standalone on Chrome/Netlify, paste your own free Gemini API key below (stored only on this device).
+        CardVault uses <strong>Gemini Vision AI</strong> for the highest accuracy, and automatically falls back to built-in <strong>Offline OCR</strong>. Paste your free Gemini API key below (stored only on this device).
       </p>
       <div class="mt-4">
         <label for="geminiKeyInput" class="block text-xs font-semibold text-slate-700 mb-1">Gemini API Key (Optional)</label>
-        <input id="geminiKeyInput" type="password" placeholder="AIza..." class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+        <input id="geminiKeyInput" type="password" placeholder="AQ... or AIza..." class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+        <p id="testKeyStatus" class="hidden mt-2 text-xs font-medium px-3 py-2 rounded-xl break-words"></p>
       </div>
-      <div class="mt-5 flex items-center justify-end gap-2">
-        <button id="closeSettingsBtn" type="button" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
-          Close
+      <div class="mt-5 flex items-center justify-between gap-2">
+        <button id="testSettingsKeyBtn" type="button" class="px-3.5 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition">
+          Test Key
         </button>
-        <button id="saveSettingsBtn" type="button" class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition">
-          Save Key
-        </button>
+        <div class="flex items-center gap-2">
+          <button id="closeSettingsBtn" type="button" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+            Close
+          </button>
+          <button id="saveSettingsBtn" type="button" class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition">
+            Save Key
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -1034,15 +1040,23 @@ Rules:
         },
       };
 
-      const models = ['gemini-2.5-flash', 'gemini-2.5-flash-preview-09-2025', 'gemini-2.0-flash'];
+      const models = ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-2.5-flash'];
       let lastError = null;
 
       for (const model of models) {
-        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const apiUrl = apiKey
+          ? `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`
+          : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+        const headers = { 'Content-Type': 'application/json' };
+        if (apiKey) {
+          headers['x-goog-api-key'] = apiKey;
+        }
+
         try {
           const response = await fetchWithRetry(apiUrl, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             body: JSON.stringify(payload),
           }, 2);
 
@@ -1058,25 +1072,49 @@ Rules:
           let errMsg = `HTTP ${errStatus}`;
           try {
             const errJson = await response.json();
-            if (errJson?.error?.message) errMsg = errJson.error.message;
+            if (errJson?.error?.message) errMsg = `HTTP ${errStatus}: ${errJson.error.message}`;
           } catch (e) {}
 
           lastError = new Error(errMsg);
           lastError.status = errStatus;
-
-          if (errStatus === 400 || errStatus === 401 || errStatus === 403) {
-            if (/api key|unregistered|permission|unauthorized/i.test(errMsg) || !apiKey) {
-              lastError.isAuthError = true;
-              throw lastError;
-            }
-          }
         } catch (err) {
           lastError = err;
-          if (err && err.isAuthError) throw err;
         }
       }
 
       throw lastError || new Error('Gemini API unavailable');
+    }
+
+    async function testGeminiApiKey(rawKey) {
+      const apiKey = String(rawKey || '').trim();
+      if (!apiKey) throw new Error('Please paste an API key first.');
+
+      const models = ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-2.5-flash'];
+      let lastError = null;
+
+      for (const model of models) {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
+          },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: 'Reply with OK' }] }],
+          }),
+        });
+
+        if (res.ok) return model;
+
+        let msg = `HTTP ${res.status}`;
+        try {
+          const j = await res.json();
+          if (j?.error?.message) msg = `HTTP ${res.status}: ${j.error.message}`;
+        } catch (e) {}
+        lastError = new Error(msg);
+      }
+
+      throw lastError || new Error('Could not reach Gemini API.');
     }
 
     function preprocessImageForOcr(dataUrl) {
@@ -1238,8 +1276,9 @@ Rules:
         showToast('Card scanned accurately with AI! Review & save.', 'success');
       } catch (aiErr) {
         const hasKey = Boolean((localStorage.getItem(LS_API_KEY) || '').trim());
+        const detail = aiErr && aiErr.message ? aiErr.message.slice(0, 140) : 'Unknown error';
         hintText.textContent = hasKey
-          ? 'Your saved Gemini API key returned an error. Tap "Add Key" to check it.'
+          ? `API Error (${detail}). Tap "Add Key" to test or update your key.`
           : 'Running standalone? Add a free Gemini API key in Settings for 99% AI accuracy.';
         hintBanner.classList.remove('hidden');
 
@@ -2203,12 +2242,29 @@ Rules:
       // Settings Modal (Optional Gemini API key for standalone Chrome use)
       const openSettingsModal = () => {
         document.getElementById('geminiKeyInput').value = localStorage.getItem(LS_API_KEY) || '';
+        const statusEl = document.getElementById('testKeyStatus');
+        statusEl.textContent = '';
+        statusEl.className = 'hidden mt-2 text-xs font-medium px-3 py-2 rounded-xl';
         document.getElementById('settingsModal').classList.remove('hidden');
       };
       document.getElementById('openSettingsBtn').addEventListener('click', openSettingsModal);
       document.getElementById('openSettingsFromScanBtn').addEventListener('click', openSettingsModal);
       document.getElementById('closeSettingsBtn').addEventListener('click', () => {
         document.getElementById('settingsModal').classList.add('hidden');
+      });
+      document.getElementById('testSettingsKeyBtn').addEventListener('click', async () => {
+        const key = document.getElementById('geminiKeyInput').value.trim();
+        const statusEl = document.getElementById('testKeyStatus');
+        statusEl.textContent = 'Testing connection to Gemini API...';
+        statusEl.className = 'mt-2 text-xs font-medium px-3 py-2 rounded-xl bg-slate-100 text-slate-700';
+        try {
+          const workingModel = await testGeminiApiKey(key);
+          statusEl.textContent = `Connected! Verified with ${workingModel}. Tap Save Key.`;
+          statusEl.className = 'mt-2 text-xs font-medium px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800';
+        } catch (err) {
+          statusEl.textContent = `Failed: ${err.message}`;
+          statusEl.className = 'mt-2 text-xs font-medium px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-800';
+        }
       });
       document.getElementById('saveSettingsBtn').addEventListener('click', () => {
         const key = document.getElementById('geminiKeyInput').value.trim();
