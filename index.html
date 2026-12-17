@@ -1,0 +1,2230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="CardVault AI" />
+  <title>CardVault AI — Smart Business Card Scanner</title>
+
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- SheetJS for Excel (.xlsx / .xls / .csv) Import & Export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <!-- Tesseract.js for Offline OCR Fallback -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <style>
+    html, body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+      max-width: 100vw;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Executive digital business card gradient */
+    .card-surface {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #312e81 100%);
+    }
+
+    /* Scanning laser animation */
+    @keyframes scanBeam {
+      0% { transform: translateY(0%); opacity: 0.9; }
+      50% { transform: translateY(100%); opacity: 1; }
+      100% { transform: translateY(0%); opacity: 0.9; }
+    }
+    .scan-beam {
+      animation: scanBeam 2.1s ease-in-out infinite;
+    }
+
+    /* Safe bottom spacing for mobile bottom bar */
+    .pb-safe {
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 5.5rem);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Shown ONLY if JavaScript is genuinely disabled (e.g. Android HTML Viewer) -->
+  <noscript>
+    <div style="margin:16px;padding:16px;border-radius:14px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-family:sans-serif;font-size:14px;line-height:1.5;">
+      <strong>JavaScript is blocked in this viewer.</strong><br />
+      Android's built-in HTML Viewer blocks interactive apps. Please open this file in <strong>Chrome</strong> or <strong>Firefox</strong>, or host it free on <strong>Netlify Drop (app.netlify.com/drop)</strong> to use it like a native app on your phone.
+    </div>
+  </noscript>
+
+  <!-- ==================== TOP NAVIGATION BAR ==================== -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-slate-900 text-white flex items-center justify-center shadow-sm shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="2" y="5" width="20" height="14" rx="3" />
+            <circle cx="8" cy="12" r="2" />
+            <path d="M14 10h4M14 14h3" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 truncate">CardVault AI</h1>
+          <p class="text-[11px] text-slate-500 truncate hidden sm:block">Serverless Card Scanner</p>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- Settings (Optional Gemini Key for standalone Chrome use) -->
+        <button
+          id="openSettingsBtn"
+          type="button"
+          title="AI Scanner Settings"
+          class="p-2 text-slate-600 hover:text-indigo-600 hover:bg-slate-100 rounded-xl transition"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />
+          </svg>
+        </button>
+
+        <!-- Desktop Import / Export -->
+        <button
+          id="importExcelBtn"
+          type="button"
+          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition"
+        >
+          <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          Import Excel
+        </button>
+
+        <button
+          id="exportExcelBtn"
+          type="button"
+          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition"
+        >
+          <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M12 15V3m0 0l4 4m-4-4L8 7M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          Export Excel
+        </button>
+
+        <!-- Primary Scan Button -->
+        <button
+          id="openScanBtn"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] rounded-xl shadow-sm shadow-indigo-600/20 transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path d="M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2" stroke-linecap="round" />
+            <rect x="8" y="8" width="8" height="8" rx="1.5" />
+          </svg>
+          <span>Scan Card</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hidden Excel File Input -->
+  <input id="excelFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-safe">
+    <!-- Search, Filter & Stats Bar -->
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3 sm:p-4 mb-5">
+      <div class="flex flex-col sm:flex-row gap-2.5 sm:items-center justify-between">
+        <!-- Search Input -->
+        <div class="relative flex-1">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M21 21l-4.35-4.35" stroke-linecap="round" />
+          </svg>
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="Search name, company, phone, designation..."
+            class="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition"
+          />
+        </div>
+
+        <!-- Sort + Count -->
+        <div class="flex items-center justify-between sm:justify-end gap-2">
+          <span id="cardCountBadge" class="inline-flex items-center px-2.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-semibold">
+            0 Cards
+          </span>
+          <select
+            id="sortSelect"
+            class="px-3 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+          >
+            <option value="newest">Newest First</option>
+            <option value="name">Name (A–Z)</option>
+            <option value="company">Company (A–Z)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Empty State -->
+    <div id="emptyState" class="hidden text-center py-12 sm:py-16 px-4 bg-white rounded-3xl border border-dashed border-slate-300">
+      <div class="w-16 h-16 mx-auto rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-4">
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <rect x="2" y="5" width="20" height="14" rx="3" />
+          <circle cx="8" cy="12" r="2" />
+          <path d="M14 10h4M14 14h3" stroke-linecap="round" />
+        </svg>
+      </div>
+      <h2 class="text-lg font-bold text-slate-900">Your Business Card Vault is Empty</h2>
+      <p class="text-sm text-slate-500 max-w-md mx-auto mt-1.5">
+        Scan a visiting card with your phone camera, add one manually, or import an existing Excel sheet to sync across devices.
+      </p>
+      <div class="mt-6 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+        <button
+          id="emptyScanBtn"
+          type="button"
+          class="w-full sm:w-auto px-5 py-3 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition"
+        >
+          Scan Your First Card
+        </button>
+        <button
+          id="emptyImportBtn"
+          type="button"
+          class="w-full sm:w-auto px-5 py-3 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
+        >
+          Import from Excel
+        </button>
+      </div>
+    </div>
+
+    <!-- Cards Grid -->
+    <div id="cardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+  </main>
+
+  <!-- ==================== STICKY MOBILE BOTTOM BAR ==================== -->
+  <nav class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 py-2 shadow-lg">
+    <div class="grid grid-cols-3 gap-2 max-w-md mx-auto">
+      <button
+        id="mobileImportBtn"
+        type="button"
+        class="flex flex-col items-center justify-center gap-1 py-1.5 px-2 text-slate-700 hover:bg-slate-100 rounded-xl transition"
+      >
+        <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span class="text-[11px] font-semibold">Import Excel</span>
+      </button>
+
+      <button
+        id="mobileScanBtn"
+        type="button"
+        class="flex flex-col items-center justify-center gap-1 py-1.5 px-2 text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path d="M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2" stroke-linecap="round" />
+          <rect x="8" y="8" width="8" height="8" rx="1.5" />
+        </svg>
+        <span class="text-[11px] font-semibold">Scan Card</span>
+      </button>
+
+      <button
+        id="mobileExportBtn"
+        type="button"
+        class="flex flex-col items-center justify-center gap-1 py-1.5 px-2 text-slate-700 hover:bg-slate-100 rounded-xl transition"
+      >
+        <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M12 15V3m0 0l4 4m-4-4L8 7M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span class="text-[11px] font-semibold">Export Excel</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== MODAL: SCAN / ADD / EDIT CARD ==================== -->
+  <div id="scanModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs overflow-y-auto p-3 sm:p-6 flex items-start sm:items-center justify-center">
+    <div class="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-2">
+      <!-- Header -->
+      <div class="px-4 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+        <div>
+          <h3 id="scanModalTitle" class="text-base sm:text-lg font-bold text-slate-900">Scan Business Card</h3>
+          <p class="text-xs text-slate-500">Capture or upload a card, then review or edit any field.</p>
+        </div>
+        <button id="closeScanModalBtn" type="button" class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Body -->
+      <div class="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Left Column: Camera / Image Capture -->
+        <div class="flex flex-col gap-3">
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex items-center justify-center gap-2 py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold rounded-xl cursor-pointer transition text-center">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z" />
+                <circle cx="12" cy="13" r="4" />
+              </svg>
+              <span>Take Photo</span>
+              <input id="cameraPhotoInput" type="file" accept="image/*" capture="environment" class="hidden" />
+            </label>
+
+            <label class="flex items-center justify-center gap-2 py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-semibold rounded-xl cursor-pointer transition text-center">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <path d="M21 15l-5-5L5 21" />
+              </svg>
+              <span>Choose Image</span>
+              <input id="galleryPhotoInput" type="file" accept="image/*" class="hidden" />
+            </label>
+          </div>
+
+          <button
+            id="toggleLiveCameraBtn"
+            type="button"
+            class="w-full py-2 px-3 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 rounded-xl transition"
+          >
+            Use Live Camera Viewfinder (Optional)
+          </button>
+
+          <!-- Live Camera Container -->
+          <div id="liveCameraBox" class="hidden relative rounded-2xl overflow-hidden bg-slate-950 aspect-[16/10]">
+            <video id="cameraVideo" autoplay playsinline class="w-full h-full object-cover"></video>
+            <div class="absolute inset-0 border-2 border-indigo-400/60 m-4 rounded-xl pointer-events-none"></div>
+            <div class="absolute bottom-3 inset-x-0 flex justify-center gap-2">
+              <button id="captureFrameBtn" type="button" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-md">
+                Capture &amp; Scan
+              </button>
+              <button id="stopCameraBtn" type="button" class="px-3 py-2 bg-slate-800/85 text-white text-xs font-semibold rounded-xl">
+                Cancel
+              </button>
+            </div>
+          </div>
+
+          <!-- Image Preview & Scan Overlay -->
+          <div id="imagePreviewBox" class="relative rounded-2xl border border-slate-200 bg-slate-100 aspect-[16/10] flex items-center justify-center overflow-hidden">
+            <div id="imagePlaceholder" class="text-center p-4">
+              <svg class="w-10 h-10 text-slate-300 mx-auto mb-2" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                <rect x="2" y="5" width="20" height="14" rx="3" />
+                <circle cx="8" cy="12" r="2" />
+                <path d="M14 10h4M14 14h3" stroke-linecap="round" />
+              </svg>
+              <p class="text-xs font-medium text-slate-400">Card preview will appear here</p>
+            </div>
+
+            <img id="previewImage" src="" alt="Scanned card preview" class="hidden w-full h-full object-contain bg-slate-900" />
+
+            <!-- Scanning Overlay -->
+            <div id="scanningOverlay" class="hidden absolute inset-0 bg-slate-900/65 backdrop-blur-[1px] flex flex-col items-center justify-center p-4 text-center">
+              <div class="absolute inset-x-4 top-4 bottom-4 overflow-hidden pointer-events-none">
+                <div class="w-full h-1 bg-indigo-400 shadow-[0_0_14px_#818cf8] scan-beam"></div>
+              </div>
+              <div class="relative z-10 bg-slate-900/90 border border-indigo-500/40 rounded-2xl px-4 py-3 max-w-xs">
+                <p id="scanStatusTitle" class="text-xs font-bold text-white">Analyzing Card with AI...</p>
+                <p id="scanStatusSub" class="text-[11px] text-indigo-200 mt-0.5">Extracting name, designation, company &amp; contact details</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Re-scan & Engine Status -->
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span id="scanEngineBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-medium">
+              Ready to scan
+            </span>
+            <button
+              id="rescanBtn"
+              type="button"
+              class="hidden text-indigo-600 hover:text-indigo-800 font-semibold"
+            >
+              Re-scan Image
+            </button>
+          </div>
+
+          <!-- Helpful AI Key Hint -->
+          <div id="aiKeyHintBanner" class="hidden p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs flex items-center justify-between gap-2">
+            <span id="aiKeyHintText" class="leading-snug">
+              AI scanner needs a free Gemini API key when running standalone on your phone.
+            </span>
+            <button
+              id="openSettingsFromScanBtn"
+              type="button"
+              class="shrink-0 px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg transition"
+            >
+              Add Key
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Column: Manual Override Form -->
+        <form id="cardForm" class="flex flex-col gap-3">
+          <!-- Live Duplicate Detection Banner -->
+          <div id="duplicateLiveBanner" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
+            <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <div>
+              <p class="font-bold">Possible Duplicate Card Detected</p>
+              <p id="duplicateLiveText" class="text-[11px] text-amber-800 mt-0.5"></p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="fieldName" class="block text-xs font-semibold text-slate-700 mb-1">Full Name *</label>
+              <input id="fieldName" type="text" required placeholder="e.g. Priya Sharma" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+            </div>
+            <div>
+              <label for="fieldDesignation" class="block text-xs font-semibold text-slate-700 mb-1">Designation / Title</label>
+              <input id="fieldDesignation" type="text" placeholder="e.g. Vice President — Sales" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+            </div>
+          </div>
+
+          <div>
+            <label for="fieldCompany" class="block text-xs font-semibold text-slate-700 mb-1">Company Name</label>
+            <input id="fieldCompany" type="text" placeholder="e.g. Apex Innovations Pvt. Ltd." class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+          </div>
+
+          <div>
+            <label for="fieldPhones" class="block text-xs font-semibold text-slate-700 mb-1">Phone Numbers (comma-separated)</label>
+            <input id="fieldPhones" type="text" placeholder="e.g. +91 98400 12345, +91 44 2815 6789" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="fieldEmail" class="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+              <input id="fieldEmail" type="email" placeholder="priya@apex.com" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+            </div>
+            <div>
+              <label for="fieldWebsite" class="block text-xs font-semibold text-slate-700 mb-1">Website</label>
+              <input id="fieldWebsite" type="text" placeholder="www.apex.com" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+            </div>
+          </div>
+
+          <div>
+            <label for="fieldAddress" class="block text-xs font-semibold text-slate-700 mb-1">Address</label>
+            <textarea id="fieldAddress" rows="2" placeholder="Office address, city, postal code..." class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 resize-none"></textarea>
+          </div>
+
+          <div>
+            <label for="fieldNotes" class="block text-xs font-semibold text-slate-700 mb-1">Notes (Optional)</label>
+            <input id="fieldNotes" type="text" placeholder="Met at Chennai Tech Expo..." class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+          </div>
+
+          <div class="pt-2 flex items-center justify-end gap-2">
+            <button id="cancelFormBtn" type="button" class="px-4 py-2.5 text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+              Cancel
+            </button>
+            <button id="saveCardBtn" type="submit" class="px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm shadow-indigo-600/20 transition">
+              Save Business Card
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PROFESSIONAL CARD VIEW & SHARE ==================== -->
+  <div id="detailModal" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs overflow-y-auto p-3 sm:p-6 flex items-start sm:items-center justify-center">
+    <div class="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-2">
+      <!-- Top Bar -->
+      <div class="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Digital Business Card</span>
+        <div class="flex items-center gap-1.5">
+          <button id="editDetailBtn" type="button" class="px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition">
+            Edit
+          </button>
+          <button id="deleteDetailBtn" type="button" class="px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition">
+            Delete
+          </button>
+          <button id="closeDetailModalBtn" type="button" class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Content -->
+      <div class="p-4 sm:p-6 space-y-5">
+        <!-- Executive Card Visual -->
+        <div class="card-surface rounded-2xl p-5 sm:p-6 text-white shadow-xl relative overflow-hidden">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <p id="detailCompany" class="text-[11px] font-bold uppercase tracking-widest text-indigo-300 truncate"></p>
+              <h2 id="detailName" class="text-xl sm:text-2xl font-extrabold tracking-tight mt-1 break-words"></h2>
+              <p id="detailDesignation" class="text-xs sm:text-sm text-slate-300 mt-0.5 break-words"></p>
+            </div>
+            <div id="detailInitials" class="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center text-base font-extrabold shrink-0"></div>
+          </div>
+
+          <div class="border-t border-white/15 my-4"></div>
+
+          <div class="space-y-2.5 text-xs sm:text-sm">
+            <div id="detailPhonesRow" class="hidden flex items-start gap-2.5">
+              <span class="text-indigo-300 font-semibold w-16 shrink-0">Phone</span>
+              <span id="detailPhones" class="text-slate-100 break-words"></span>
+            </div>
+            <div id="detailEmailRow" class="hidden flex items-start gap-2.5">
+              <span class="text-indigo-300 font-semibold w-16 shrink-0">Email</span>
+              <span id="detailEmail" class="text-slate-100 break-all"></span>
+            </div>
+            <div id="detailWebsiteRow" class="hidden flex items-start gap-2.5">
+              <span class="text-indigo-300 font-semibold w-16 shrink-0">Web</span>
+              <span id="detailWebsite" class="text-slate-100 break-all"></span>
+            </div>
+            <div id="detailAddressRow" class="hidden flex items-start gap-2.5">
+              <span class="text-indigo-300 font-semibold w-16 shrink-0">Address</span>
+              <span id="detailAddress" class="text-slate-100 break-words"></span>
+            </div>
+            <div id="detailNotesRow" class="hidden flex items-start gap-2.5">
+              <span class="text-indigo-300 font-semibold w-16 shrink-0">Notes</span>
+              <span id="detailNotes" class="text-slate-300 italic break-words"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Original Scanned Photo (if available) -->
+        <div id="detailOriginalPhotoWrapper" class="hidden">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Original Scanned Card</p>
+          <img id="detailOriginalPhoto" src="" alt="Original business card" class="w-full max-h-48 object-contain rounded-2xl border border-slate-200 bg-slate-900" />
+        </div>
+
+        <!-- Primary Action: Save to Contacts (.vcf) -->
+        <button
+          id="saveToContactsBtn"
+          type="button"
+          class="w-full flex items-center justify-center gap-2 py-3 px-4 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold text-sm rounded-xl shadow-md shadow-indigo-600/20 transition"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+            <circle cx="8.5" cy="7" r="4" />
+            <path d="M20 8v6M23 11h-6" stroke-linecap="round" />
+          </svg>
+          Save to Phone / Device Contacts (.vcf)
+        </button>
+
+        <!-- Share Options: Phone Share Menu, Card Image, or Copy Text -->
+        <div>
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Share Business Card</p>
+          <div class="grid grid-cols-3 gap-2.5">
+            <button
+              id="shareSystemBtn"
+              type="button"
+              class="flex flex-col items-center justify-center gap-1.5 py-3 px-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 rounded-xl text-xs font-semibold transition text-center"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <circle cx="18" cy="5" r="3" />
+                <circle cx="6" cy="12" r="3" />
+                <circle cx="18" cy="19" r="3" />
+                <path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98" />
+              </svg>
+              Share Menu
+            </button>
+
+            <button
+              id="shareImageBtn"
+              type="button"
+              class="flex flex-col items-center justify-center gap-1.5 py-3 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 rounded-xl text-xs font-semibold transition text-center"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <path d="M21 15l-5-5L5 21" />
+              </svg>
+              Share Image
+            </button>
+
+            <button
+              id="shareCopyBtn"
+              type="button"
+              class="flex flex-col items-center justify-center gap-1.5 py-3 px-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition text-center"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <rect x="9" y="9" width="13" height="13" rx="2" />
+                <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
+              </svg>
+              Copy Text
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: DUPLICATE CARD RESOLUTION ==================== -->
+  <div id="duplicateModal" class="hidden fixed inset-0 z-[60] bg-slate-900/65 backdrop-blur-xs p-4 flex items-center justify-center">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 p-5">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div>
+          <h4 class="text-base font-bold text-slate-900">Duplicate Card Found</h4>
+          <p id="duplicateModalSummary" class="text-xs text-slate-600 mt-1 leading-relaxed"></p>
+        </div>
+      </div>
+
+      <div class="mt-5 flex flex-col gap-2">
+        <button id="dupUpdateBtn" type="button" class="w-full py-2.5 px-4 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition">
+          Update Existing Card
+        </button>
+        <button id="dupSaveNewBtn" type="button" class="w-full py-2.5 px-4 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+          Save as New Card Anyway
+        </button>
+        <button id="dupCancelBtn" type="button" class="w-full py-2 text-xs font-medium text-slate-500 hover:text-slate-700 rounded-xl transition">
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: DELETE CONFIRMATION ==================== -->
+  <div id="deleteModal" class="hidden fixed inset-0 z-[60] bg-slate-900/65 backdrop-blur-xs p-4 flex items-center justify-center">
+    <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl border border-slate-200 p-5 text-center">
+      <h4 class="text-base font-bold text-slate-900">Delete Business Card?</h4>
+      <p id="deleteModalText" class="text-xs text-slate-500 mt-1.5">This contact will be permanently removed from your device.</p>
+      <div class="mt-5 grid grid-cols-2 gap-2.5">
+        <button id="cancelDeleteBtn" type="button" class="py-2.5 px-4 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+          Cancel
+        </button>
+        <button id="confirmDeleteBtn" type="button" class="py-2.5 px-4 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition">
+          Delete
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: MOBILE FILE READY (EXCEL / VCARD / IMAGE) ==================== -->
+  <div id="fileReadyModal" class="hidden fixed inset-0 z-[65] bg-slate-900/65 backdrop-blur-xs p-4 overflow-y-auto flex items-center justify-center">
+    <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl border border-slate-200 p-5 text-center my-4">
+      <div id="fileReadyIconBox" class="w-12 h-12 mx-auto rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </div>
+      <h4 id="fileReadyTitle" class="text-base font-bold text-slate-900">File Ready</h4>
+      <p id="fileReadySubtitle" class="text-xs text-slate-500 mt-1 break-words"></p>
+
+      <!-- Card Image Preview -->
+      <div id="fileReadyImageWrap" class="hidden mt-3.5">
+        <img id="fileReadyImagePreview" src="" alt="Digital business card image" class="w-full rounded-xl border border-slate-200 shadow-sm" />
+        <p class="text-[11px] text-slate-400 mt-1.5">Tip: On mobile, you can also long-press the card image above to save or share it.</p>
+      </div>
+
+      <!-- Preview Mode Notice -->
+      <div id="sandboxWarningNote" class="hidden mt-3 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 text-left leading-relaxed">
+        <strong>Preview Mode Detected:</strong> Embedded previews can block downloads &amp; Android's share menu. Use the copy/dialer option below, or open the standalone file in Chrome / Netlify Drop for 1-tap downloads.
+      </div>
+
+      <div class="mt-4 flex flex-col gap-2.5">
+        <button
+          id="fileReadyShareBtn"
+          type="button"
+          class="hidden w-full py-2.5 px-4 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition"
+        >
+          Share via Phone Menu
+        </button>
+        <a
+          id="fileReadyDownloadLink"
+          href="#"
+          download=""
+          class="w-full py-2.5 px-4 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition inline-block"
+        >
+          Download File
+        </a>
+        <a
+          id="fileReadyDialerLink"
+          href="#"
+          class="hidden w-full py-2.5 px-4 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition inline-block"
+        >
+          Open Phone Number in Dialer
+        </a>
+        <button
+          id="fileReadyCopyFallbackBtn"
+          type="button"
+          class="hidden w-full py-2.5 px-4 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
+        >
+          Copy Data as Fallback
+        </button>
+        <button
+          id="fileReadyCloseBtn"
+          type="button"
+          class="w-full py-2 text-xs font-medium text-slate-500 hover:text-slate-700 rounded-xl transition"
+        >
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: AI SETTINGS (OPTIONAL GEMINI KEY) ==================== -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-[65] bg-slate-900/65 backdrop-blur-xs p-4 flex items-center justify-center">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 p-5">
+      <h4 class="text-base font-bold text-slate-900">AI Scanner Settings</h4>
+      <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+        CardVault uses <strong>Gemini Vision AI</strong> for the highest accuracy, and automatically falls back to built-in <strong>Offline OCR</strong>. If you host this file standalone on Chrome/Netlify, paste your own free Gemini API key below (stored only on this device).
+      </p>
+      <div class="mt-4">
+        <label for="geminiKeyInput" class="block text-xs font-semibold text-slate-700 mb-1">Gemini API Key (Optional)</label>
+        <input id="geminiKeyInput" type="password" placeholder="AIza..." class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+      </div>
+      <div class="mt-5 flex items-center justify-end gap-2">
+        <button id="closeSettingsBtn" type="button" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+          Close
+        </button>
+        <button id="saveSettingsBtn" type="button" class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition">
+          Save Key
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toastContainer" class="fixed top-4 right-4 left-4 sm:left-auto z-[70] flex flex-col items-center sm:items-end gap-2 pointer-events-none"></div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    // =========================================================================
+    // 1. STATE & CONFIGURATION
+    // =========================================================================
+    const DB_NAME = 'CardVaultAI_DB';
+    const DB_VERSION = 1;
+    const STORE_NAME = 'cards';
+    const LS_KEY = 'cardvault_ai_cards_v1';
+    const LS_API_KEY = 'cardvault_gemini_api_key';
+
+    let db = null;
+    let cards = [];
+    let editingCardId = null;
+    let activeCardId = null;
+    let currentScannedImageDataUrl = null;
+    let currentScannedBase64 = null;
+    let currentScannedMime = 'image/jpeg';
+    let liveCameraStream = null;
+    let pendingSaveCard = null;
+    let pendingDuplicateMatch = null;
+    let activeFileReadyState = null;
+
+    // =========================================================================
+    // 2. TOAST & HELPERS
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-900 text-emerald-50 border-emerald-700',
+        error: 'bg-rose-900 text-rose-50 border-rose-700',
+        info: 'bg-slate-900 text-white border-slate-700',
+      };
+      toast.className = `pointer-events-auto max-w-sm w-full sm:w-auto px-4 py-2.5 rounded-xl border shadow-lg text-xs font-semibold transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-6px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getInitials(name) {
+      const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+      if (parts.length === 0) return 'BC';
+      if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+
+    function parsePhoneList(phonesStr) {
+      return String(phonesStr || '')
+        .split(/[,;/|\n]+/)
+        .map((p) => p.trim())
+        .filter((p) => p.replace(/\D/g, '').length >= 6);
+    }
+
+    function normalizePhone(phone) {
+      const digits = String(phone || '').replace(/\D/g, '');
+      return digits.length > 10 ? digits.slice(-10) : digits;
+    }
+
+    function generateId() {
+      return 'card_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+    }
+
+    // =========================================================================
+    // 3. SERVERLESS STORAGE (INDEXEDDB + LOCALSTORAGE FALLBACK)
+    // =========================================================================
+    function initDB() {
+      return new Promise((resolve) => {
+        if (!window.indexedDB) {
+          resolve(null);
+          return;
+        }
+        try {
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
+          req.onupgradeneeded = (e) => {
+            const database = e.target.result;
+            if (!database.objectStoreNames.contains(STORE_NAME)) {
+              database.createObjectStore(STORE_NAME, { keyPath: 'id' });
+            }
+          };
+          req.onsuccess = (e) => {
+            db = e.target.result;
+            resolve(db);
+          };
+          req.onerror = () => resolve(null);
+        } catch (err) {
+          resolve(null);
+        }
+      });
+    }
+
+    function loadCardsFromStorage() {
+      return new Promise((resolve) => {
+        if (db) {
+          try {
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const store = tx.objectStore(STORE_NAME);
+            const req = store.getAll();
+            req.onsuccess = () => resolve(req.result || []);
+            req.onerror = () => resolve(loadFromLocalStorage());
+            return;
+          } catch (e) {}
+        }
+        resolve(loadFromLocalStorage());
+      });
+    }
+
+    function loadFromLocalStorage() {
+      try {
+        const raw = localStorage.getItem(LS_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function persistCardToStorage(card) {
+      return new Promise((resolve) => {
+        if (db) {
+          try {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).put(card);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => {
+              syncToLocalStorage();
+              resolve(true);
+            };
+            return;
+          } catch (e) {}
+        }
+        syncToLocalStorage();
+        resolve(true);
+      });
+    }
+
+    function deleteCardFromStorage(id) {
+      return new Promise((resolve) => {
+        if (db) {
+          try {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).delete(id);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => {
+              syncToLocalStorage();
+              resolve(true);
+            };
+            return;
+          } catch (e) {}
+        }
+        syncToLocalStorage();
+        resolve(true);
+      });
+    }
+
+    function syncToLocalStorage() {
+      try {
+        const light = cards.map((c) => ({ ...c, image: c.image && c.image.length < 180000 ? c.image : null }));
+        localStorage.setItem(LS_KEY, JSON.stringify(light));
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 4. SMART DUPLICATE DETECTION
+    // =========================================================================
+    function findDuplicateCard(candidate, excludeId = null) {
+      const candPhones = parsePhoneList(candidate.phones).map(normalizePhone).filter((p) => p.length >= 7);
+      const candEmail = String(candidate.email || '').trim().toLowerCase();
+      const candName = String(candidate.name || '').trim().toLowerCase();
+      const candCompany = String(candidate.company || '').trim().toLowerCase();
+
+      for (const existing of cards) {
+        if (excludeId && existing.id === excludeId) continue;
+
+        const exPhones = parsePhoneList(existing.phones).map(normalizePhone);
+        const matchedPhone = candPhones.find((p) => exPhones.includes(p));
+        if (matchedPhone) {
+          return { card: existing, reason: `Matching phone number (${matchedPhone})` };
+        }
+
+        const exEmail = String(existing.email || '').trim().toLowerCase();
+        if (candEmail && exEmail && candEmail === exEmail) {
+          return { card: existing, reason: `Matching email (${existing.email})` };
+        }
+
+        const exName = String(existing.name || '').trim().toLowerCase();
+        const exCompany = String(existing.company || '').trim().toLowerCase();
+        if (candName && exName && candName === exName && candCompany && exCompany && candCompany === exCompany) {
+          return { card: existing, reason: `Same name and company (${existing.name} — ${existing.company})` };
+        }
+      }
+      return null;
+    }
+
+    function updateLiveDuplicateBanner() {
+      const banner = document.getElementById('duplicateLiveBanner');
+      const textEl = document.getElementById('duplicateLiveText');
+      const candidate = {
+        name: document.getElementById('fieldName').value,
+        company: document.getElementById('fieldCompany').value,
+        phones: document.getElementById('fieldPhones').value,
+        email: document.getElementById('fieldEmail').value,
+      };
+      const match = findDuplicateCard(candidate, editingCardId);
+      if (match) {
+        textEl.textContent = `Matches existing card "${match.card.name}" — ${match.reason}.`;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 5. DUAL-ENGINE SMART SCANNER (GEMINI VISION AI + OFFLINE TESSERACT OCR)
+    // =========================================================================
+    function compressImageToJpeg(fileOrBlob, maxDim = 1400, quality = 0.85) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Could not read image file.'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Invalid image file.'));
+          img.onload = () => {
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              if (width > height) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, width, height);
+            ctx.drawImage(img, 0, 0, width, height);
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            const base64 = dataUrl.split(',')[1];
+            resolve({ dataUrl, base64, mimeType: 'image/jpeg' });
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(fileOrBlob);
+      });
+    }
+
+    async function fetchWithRetry(url, options, maxRetries = 2) {
+      let delay = 1000;
+      for (let attempt = 0; attempt < maxRetries; attempt++) {
+        try {
+          const res = await fetch(url, options);
+          if (res.ok) return res;
+          if (res.status === 429 || res.status >= 500) {
+            if (attempt < maxRetries - 1) {
+              await new Promise((r) => setTimeout(r, delay));
+              delay *= 2;
+              continue;
+            }
+          }
+          return res;
+        } catch (err) {
+          if (attempt < maxRetries - 1) {
+            await new Promise((r) => setTimeout(r, delay));
+            delay *= 2;
+          } else {
+            throw err;
+          }
+        }
+      }
+    }
+
+    async function scanWithGeminiVision(base64Data, mimeType) {
+      const savedUserKey = localStorage.getItem(LS_API_KEY) || '';
+      const apiKey = savedUserKey.trim();
+
+      const prompt = `Extract all business card fields accurately from this image. Return JSON only.
+Rules:
+- Combine multiple phone numbers into a single comma-separated string (keep country codes and formatting clean).
+- Put full street/city/state/postal address cleanly on one line.
+- Leave any missing field as an empty string "".`;
+
+      const payload = {
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: prompt },
+              {
+                inlineData: {
+                  mimeType: mimeType || 'image/jpeg',
+                  data: base64Data,
+                },
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              name: { type: 'STRING' },
+              designation: { type: 'STRING' },
+              company: { type: 'STRING' },
+              phones: { type: 'STRING' },
+              email: { type: 'STRING' },
+              website: { type: 'STRING' },
+              address: { type: 'STRING' },
+            },
+            required: ['name', 'designation', 'company', 'phones', 'email', 'website', 'address'],
+          },
+        },
+      };
+
+      const models = ['gemini-2.5-flash', 'gemini-2.5-flash-preview-09-2025', 'gemini-2.0-flash'];
+      let lastError = null;
+
+      for (const model of models) {
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        try {
+          const response = await fetchWithRetry(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          }, 2);
+
+          if (response && response.ok) {
+            const result = await response.json();
+            const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawText) throw new Error('Empty AI response');
+            const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+            return JSON.parse(cleaned);
+          }
+
+          const errStatus = response ? response.status : 0;
+          let errMsg = `HTTP ${errStatus}`;
+          try {
+            const errJson = await response.json();
+            if (errJson?.error?.message) errMsg = errJson.error.message;
+          } catch (e) {}
+
+          lastError = new Error(errMsg);
+          lastError.status = errStatus;
+
+          if (errStatus === 400 || errStatus === 401 || errStatus === 403) {
+            if (/api key|unregistered|permission|unauthorized/i.test(errMsg) || !apiKey) {
+              lastError.isAuthError = true;
+              throw lastError;
+            }
+          }
+        } catch (err) {
+          lastError = err;
+          if (err && err.isAuthError) throw err;
+        }
+      }
+
+      throw lastError || new Error('Gemini API unavailable');
+    }
+
+    function preprocessImageForOcr(dataUrl) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onerror = () => resolve(dataUrl);
+        img.onload = () => {
+          const scale = Math.min(2, Math.max(1, 1600 / Math.max(img.width, img.height)));
+          const w = Math.round(img.width * scale);
+          const h = Math.round(img.height * scale);
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const d = imgData.data;
+          let totalLuma = 0;
+
+          for (let i = 0; i < d.length; i += 4) {
+            const luma = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            totalLuma += luma;
+            d[i] = d[i + 1] = d[i + 2] = luma;
+          }
+
+          const avgLuma = totalLuma / (d.length / 4);
+          const invert = avgLuma < 110;
+          const contrast = 1.65;
+
+          for (let i = 0; i < d.length; i += 4) {
+            let v = invert ? 255 - d[i] : d[i];
+            v = (v - 128) * contrast + 128;
+            v = Math.max(0, Math.min(255, v));
+            d[i] = d[i + 1] = d[i + 2] = v;
+          }
+
+          ctx.putImageData(imgData, 0, 0);
+          resolve(canvas.toDataURL('image/png'));
+        };
+        img.src = dataUrl;
+      });
+    }
+
+    function parseRawOcrText(rawText) {
+      const lines = rawText
+        .split(/\r?\n/)
+        .map((l) => l.replace(/[|_~`]+/g, ' ').replace(/\s+/g, ' ').trim())
+        .filter((l) => l.length > 1);
+
+      const emailMatch = rawText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+      const email = emailMatch ? emailMatch[0] : '';
+
+      const webMatch = rawText.match(/(?:https?:\/\/|www\.)[^\s,;]+/i);
+      const website = webMatch ? webMatch[0] : '';
+
+      const phoneMatches = rawText.match(/(?:\+?\d[\d\s\-().]{7,18}\d)/g) || [];
+      const phones = [...new Set(phoneMatches.map((p) => p.replace(/\s+/g, ' ').trim()))].join(', ');
+
+      const designationKeywords = /\b(ceo|cto|cfo|coo|founder|co-founder|director|manager|engineer|developer|designer|consultant|partner|president|vp|vice president|head|lead|executive|officer|analyst|architect|specialist|sales|marketing|proprietor|advocate|doctor|dr\.)\b/i;
+      const companyKeywords = /\b(pvt|ltd|llc|inc|corp|llp|limited|solutions|technologies|systems|group|enterprises|industries|services|consulting|studio|labs|global|india|associates|traders|agency|bank|hospital)\b/i;
+      const addressKeywords = /\b(road|rd|street|st|avenue|ave|lane|floor|building|tower|nagar|colony|sector|phase|park|plaza|chennai|mumbai|delhi|bengaluru|bangalore|hyderabad|pune|kolkata|tamil nadu|\d{5,6})\b/i;
+
+      let name = '';
+      let designation = '';
+      let company = '';
+      const addressLines = [];
+      const unmatched = [];
+
+      for (const line of lines) {
+        if (email && line.includes(email)) continue;
+        if (website && line.toLowerCase().includes(website.toLowerCase())) continue;
+        if (phoneMatches.some((p) => line.includes(p.trim())) && line.replace(/[\d\s+\-().a-z:]/gi, '').length < 4) continue;
+
+        if (!designation && designationKeywords.test(line)) {
+          designation = line;
+        } else if (!company && companyKeywords.test(line)) {
+          company = line;
+        } else if (addressKeywords.test(line)) {
+          addressLines.push(line);
+        } else if (!name && line.length >= 3 && line.length <= 40 && /[a-zA-Z]{2,}/.test(line) && !/\d{3,}/.test(line)) {
+          name = line;
+        } else {
+          unmatched.push(line);
+        }
+      }
+
+      if (!name && unmatched.length > 0) name = unmatched.shift();
+      if (!company && unmatched.length > 0) company = unmatched.shift();
+
+      return {
+        name,
+        designation,
+        company,
+        phones,
+        email,
+        website,
+        address: addressLines.join(', '),
+        rawText: rawText.trim(),
+      };
+    }
+
+    async function scanWithOfflineOcr(dataUrl, onProgress) {
+      if (typeof Tesseract === 'undefined') {
+        throw new Error('Offline OCR engine not loaded.');
+      }
+      const processedUrl = await preprocessImageForOcr(dataUrl);
+      const { data } = await Tesseract.recognize(processedUrl, 'eng', {
+        logger: (m) => {
+          if (onProgress && m && typeof m.progress === 'number') {
+            const pct = Math.round(m.progress * 100);
+            onProgress(m.status === 'recognizing text' ? `Reading text (${pct}%)...` : `Loading OCR engine (${pct}%)...`);
+          }
+        },
+      });
+      const parsed = parseRawOcrText(data.text || '');
+      if (!parsed.name && !parsed.phones && !parsed.email && !parsed.company && !parsed.rawText) {
+        throw new Error('No readable text detected on card.');
+      }
+      return parsed;
+    }
+
+    function applyExtractedFields(data, replaceExisting = false) {
+      if (!data) return;
+      const setVal = (id, val) => {
+        if (replaceExisting || val) {
+          document.getElementById(id).value = val || '';
+        }
+      };
+      setVal('fieldName', data.name);
+      setVal('fieldDesignation', data.designation);
+      setVal('fieldCompany', data.company);
+      setVal('fieldPhones', data.phones);
+      setVal('fieldEmail', data.email);
+      setVal('fieldWebsite', data.website);
+      setVal('fieldAddress', data.address);
+    }
+
+    async function runSmartScan() {
+      if (!currentScannedBase64 || !currentScannedImageDataUrl) return;
+
+      const overlay = document.getElementById('scanningOverlay');
+      const statusTitle = document.getElementById('scanStatusTitle');
+      const statusSub = document.getElementById('scanStatusSub');
+      const badge = document.getElementById('scanEngineBadge');
+      const hintBanner = document.getElementById('aiKeyHintBanner');
+      const hintText = document.getElementById('aiKeyHintText');
+
+      hintBanner.classList.add('hidden');
+      overlay.classList.remove('hidden');
+      statusTitle.textContent = 'Scanning with Gemini Vision AI...';
+      statusSub.textContent = 'Extracting Name, Designation, Company, Phones & Address';
+
+      try {
+        const extracted = await scanWithGeminiVision(currentScannedBase64, currentScannedMime);
+        applyExtractedFields(extracted, true);
+        badge.textContent = 'Scanned with Gemini Vision AI';
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-semibold';
+        showToast('Card scanned accurately with AI! Review & save.', 'success');
+      } catch (aiErr) {
+        const hasKey = Boolean((localStorage.getItem(LS_API_KEY) || '').trim());
+        hintText.textContent = hasKey
+          ? 'Your saved Gemini API key returned an error. Tap "Add Key" to check it.'
+          : 'Running standalone? Add a free Gemini API key in Settings for 99% AI accuracy.';
+        hintBanner.classList.remove('hidden');
+
+        statusTitle.textContent = 'Using Offline OCR Fallback...';
+        statusSub.textContent = 'Enhancing contrast & reading text locally...';
+        try {
+          const ocrData = await scanWithOfflineOcr(currentScannedImageDataUrl, (msg) => {
+            statusSub.textContent = msg;
+          });
+          applyExtractedFields(ocrData, true);
+          badge.textContent = 'Scanned with Offline OCR';
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 font-semibold';
+          showToast('Scanned via Offline OCR. Please verify fields.', 'info');
+        } catch (ocrErr) {
+          badge.textContent = 'Scan could not read text — enter manually';
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-semibold';
+          showToast('Offline OCR could not read this photo. Try better lighting or add a free Gemini API key.', 'error');
+        }
+      } finally {
+        overlay.classList.add('hidden');
+        updateLiveDuplicateBanner();
+      }
+    }
+
+    async function handleSelectedImageFile(file) {
+      if (!file) return;
+      stopLiveCamera();
+      try {
+        const { dataUrl, base64, mimeType } = await compressImageToJpeg(file);
+        currentScannedImageDataUrl = dataUrl;
+        currentScannedBase64 = base64;
+        currentScannedMime = mimeType;
+
+        const preview = document.getElementById('previewImage');
+        preview.src = dataUrl;
+        preview.classList.remove('hidden');
+        document.getElementById('imagePlaceholder').classList.add('hidden');
+        document.getElementById('rescanBtn').classList.remove('hidden');
+
+        await runSmartScan();
+      } catch (err) {
+        showToast('Could not load that image.', 'error');
+      }
+    }
+
+    async function startLiveCamera() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('Live camera not supported here. Use "Take Photo" instead.', 'info');
+        return;
+      }
+      try {
+        liveCameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false,
+        });
+        const video = document.getElementById('cameraVideo');
+        video.srcObject = liveCameraStream;
+        document.getElementById('liveCameraBox').classList.remove('hidden');
+        document.getElementById('imagePreviewBox').classList.add('hidden');
+      } catch (err) {
+        showToast('Camera permission denied. Use "Take Photo" instead.', 'error');
+      }
+    }
+
+    function stopLiveCamera() {
+      if (liveCameraStream) {
+        liveCameraStream.getTracks().forEach((t) => t.stop());
+        liveCameraStream = null;
+      }
+      document.getElementById('liveCameraBox').classList.add('hidden');
+      document.getElementById('imagePreviewBox').classList.remove('hidden');
+    }
+
+    async function captureFromLiveCamera() {
+      const video = document.getElementById('cameraVideo');
+      if (!video.videoWidth) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      stopLiveCamera();
+
+      canvas.toBlob(async (blob) => {
+        if (blob) await handleSelectedImageFile(blob);
+      }, 'image/jpeg', 0.9);
+    }
+
+    // =========================================================================
+    // 6. UI RENDERING (CARDS GRID & DETAIL MODAL)
+    // =========================================================================
+    function renderCards() {
+      const grid = document.getElementById('cardsGrid');
+      const emptyState = document.getElementById('emptyState');
+      const countBadge = document.getElementById('cardCountBadge');
+      const query = document.getElementById('searchInput').value.trim().toLowerCase();
+      const sortBy = document.getElementById('sortSelect').value;
+
+      let filtered = cards.filter((c) => {
+        if (!query) return true;
+        const haystack = [c.name, c.designation, c.company, c.phones, c.email, c.address, c.notes]
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(query);
+      });
+
+      filtered.sort((a, b) => {
+        if (sortBy === 'name') return (a.name || '').localeCompare(b.name || '');
+        if (sortBy === 'company') return (a.company || '').localeCompare(b.company || '');
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
+
+      countBadge.textContent = `${cards.length} ${cards.length === 1 ? 'Card' : 'Cards'}`;
+
+      if (cards.length === 0) {
+        grid.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full text-center py-12 bg-white rounded-2xl border border-slate-200">
+            <p class="text-sm font-semibold text-slate-600">No cards match "${escapeHtml(query)}"</p>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = filtered
+        .map((card) => {
+          const firstPhone = parsePhoneList(card.phones)[0] || '';
+          return `
+            <article
+              data-card-id="${escapeHtml(card.id)}"
+              class="card-tile bg-white rounded-2xl border border-slate-200/90 shadow-xs hover:shadow-md hover:border-indigo-200 transition p-4 flex flex-col justify-between gap-3 cursor-pointer"
+            >
+              <div class="flex items-start gap-3">
+                <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-600 to-slate-900 text-white font-bold text-sm flex items-center justify-center shrink-0">
+                  ${escapeHtml(getInitials(card.name))}
+                </div>
+                <div class="min-w-0 flex-1">
+                  <h3 class="text-sm font-bold text-slate-900 truncate">${escapeHtml(card.name || 'Unnamed Contact')}</h3>
+                  ${card.designation ? `<p class="text-xs text-slate-500 truncate">${escapeHtml(card.designation)}</p>` : ''}
+                  ${card.company ? `<p class="text-xs font-semibold text-indigo-600 truncate mt-0.5">${escapeHtml(card.company)}</p>` : ''}
+                </div>
+              </div>
+
+              <div class="space-y-1 text-xs text-slate-600 border-t border-slate-100 pt-2.5">
+                ${firstPhone ? `<p class="truncate"><span class="text-slate-400 font-medium">Tel:</span> ${escapeHtml(card.phones)}</p>` : ''}
+                ${card.email ? `<p class="truncate"><span class="text-slate-400 font-medium">Mail:</span> ${escapeHtml(card.email)}</p>` : ''}
+                ${card.address ? `<p class="truncate"><span class="text-slate-400 font-medium">Addr:</span> ${escapeHtml(card.address)}</p>` : ''}
+              </div>
+
+              <div class="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  data-action="vcard"
+                  data-id="${escapeHtml(card.id)}"
+                  class="px-2.5 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition"
+                >
+                  + Contact
+                </button>
+                <div class="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-action="share"
+                    data-id="${escapeHtml(card.id)}"
+                    class="px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition"
+                  >
+                    Share
+                  </button>
+                  <button
+                    type="button"
+                    data-action="view"
+                    data-id="${escapeHtml(card.id)}"
+                    class="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition"
+                  >
+                    Open
+                  </button>
+                </div>
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+    }
+
+    function openScanModal(cardToEdit = null) {
+      editingCardId = cardToEdit ? cardToEdit.id : null;
+      document.getElementById('scanModalTitle').textContent = cardToEdit ? 'Edit Business Card' : 'Scan Business Card';
+      document.getElementById('saveCardBtn').textContent = cardToEdit ? 'Update Card' : 'Save Business Card';
+      document.getElementById('duplicateLiveBanner').classList.add('hidden');
+      document.getElementById('aiKeyHintBanner').classList.add('hidden');
+
+      document.getElementById('fieldName').value = cardToEdit?.name || '';
+      document.getElementById('fieldDesignation').value = cardToEdit?.designation || '';
+      document.getElementById('fieldCompany').value = cardToEdit?.company || '';
+      document.getElementById('fieldPhones').value = cardToEdit?.phones || '';
+      document.getElementById('fieldEmail').value = cardToEdit?.email || '';
+      document.getElementById('fieldWebsite').value = cardToEdit?.website || '';
+      document.getElementById('fieldAddress').value = cardToEdit?.address || '';
+      document.getElementById('fieldNotes').value = cardToEdit?.notes || '';
+
+      currentScannedImageDataUrl = cardToEdit?.image || null;
+      currentScannedBase64 = currentScannedImageDataUrl ? currentScannedImageDataUrl.split(',')[1] : null;
+
+      const preview = document.getElementById('previewImage');
+      const placeholder = document.getElementById('imagePlaceholder');
+      const rescanBtn = document.getElementById('rescanBtn');
+      const badge = document.getElementById('scanEngineBadge');
+
+      if (currentScannedImageDataUrl) {
+        preview.src = currentScannedImageDataUrl;
+        preview.classList.remove('hidden');
+        placeholder.classList.add('hidden');
+        rescanBtn.classList.remove('hidden');
+        badge.textContent = 'Card image attached';
+      } else {
+        preview.src = '';
+        preview.classList.add('hidden');
+        placeholder.classList.remove('hidden');
+        rescanBtn.classList.add('hidden');
+        badge.textContent = 'Ready to scan';
+      }
+
+      badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-medium';
+      document.getElementById('scanModal').classList.remove('hidden');
+    }
+
+    function closeScanModal() {
+      stopLiveCamera();
+      document.getElementById('scanModal').classList.add('hidden');
+      document.getElementById('cameraPhotoInput').value = '';
+      document.getElementById('galleryPhotoInput').value = '';
+      editingCardId = null;
+    }
+
+    function openDetailModal(id) {
+      const card = cards.find((c) => c.id === id);
+      if (!card) return;
+      activeCardId = id;
+
+      document.getElementById('detailCompany').textContent = card.company || 'BUSINESS CARD';
+      document.getElementById('detailName').textContent = card.name || 'Unnamed Contact';
+      document.getElementById('detailDesignation').textContent = card.designation || '';
+      document.getElementById('detailInitials').textContent = getInitials(card.name);
+
+      const setRow = (rowId, valId, val) => {
+        const row = document.getElementById(rowId);
+        if (val && String(val).trim()) {
+          document.getElementById(valId).textContent = val;
+          row.classList.remove('hidden');
+        } else {
+          row.classList.add('hidden');
+        }
+      };
+
+      setRow('detailPhonesRow', 'detailPhones', card.phones);
+      setRow('detailEmailRow', 'detailEmail', card.email);
+      setRow('detailWebsiteRow', 'detailWebsite', card.website);
+      setRow('detailAddressRow', 'detailAddress', card.address);
+      setRow('detailNotesRow', 'detailNotes', card.notes);
+
+      const photoWrapper = document.getElementById('detailOriginalPhotoWrapper');
+      const origPhoto = document.getElementById('detailOriginalPhoto');
+      if (card.image) {
+        origPhoto.src = card.image;
+        photoWrapper.classList.remove('hidden');
+      } else {
+        origPhoto.src = '';
+        photoWrapper.classList.add('hidden');
+      }
+
+      document.getElementById('detailModal').classList.remove('hidden');
+    }
+
+    function closeDetailModal() {
+      document.getElementById('detailModal').classList.add('hidden');
+      activeCardId = null;
+    }
+
+    async function commitCardSave(cardData, overwriteId = null) {
+      if (overwriteId) {
+        const idx = cards.findIndex((c) => c.id === overwriteId);
+        if (idx !== -1) {
+          const updated = {
+            ...cards[idx],
+            ...cardData,
+            id: overwriteId,
+            image: cardData.image || cards[idx].image || null,
+            updatedAt: Date.now(),
+          };
+          cards[idx] = updated;
+          await persistCardToStorage(updated);
+          renderCards();
+          closeScanModal();
+          showToast('Business card updated!', 'success');
+          return;
+        }
+      }
+
+      const newCard = {
+        ...cardData,
+        id: generateId(),
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      cards.unshift(newCard);
+      await persistCardToStorage(newCard);
+      renderCards();
+      closeScanModal();
+      showToast('Business card saved!', 'success');
+    }
+
+    // =========================================================================
+    // 7. FILE DELIVERY, SHARING (MENU / PNG IMAGE / TEXT) & VCARD (.VCF)
+    // =========================================================================
+    function deliverGeneratedFile(blob, filename, title, mimeType, options = {}) {
+      if (activeFileReadyState && activeFileReadyState.blobUrl) {
+        try { URL.revokeObjectURL(activeFileReadyState.blobUrl); } catch (e) {}
+      }
+
+      const blobUrl = URL.createObjectURL(blob);
+      let fileObj = null;
+      try {
+        fileObj = new File([blob], filename, { type: mimeType });
+      } catch (e) {
+        fileObj = null;
+      }
+
+      activeFileReadyState = {
+        blobUrl,
+        file: fileObj,
+        filename,
+        title,
+        fallbackCopyText: options.fallbackCopyText || null,
+        fallbackCopyToast: options.fallbackCopyToast || 'Copied to clipboard!',
+      };
+
+      if (!options.skipAutoDownload) {
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = filename;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        try { link.click(); } catch (e) {}
+        setTimeout(() => {
+          if (link.parentNode) document.body.removeChild(link);
+        }, 600);
+      }
+
+      document.getElementById('fileReadyTitle').textContent = title;
+      document.getElementById('fileReadySubtitle').textContent = options.subtitle || `${filename} — Tap below to share or download.`;
+
+      const dlLink = document.getElementById('fileReadyDownloadLink');
+      dlLink.href = blobUrl;
+      dlLink.download = filename;
+      dlLink.textContent = options.downloadLabel || `Download ${filename}`;
+
+      const imgWrap = document.getElementById('fileReadyImageWrap');
+      const imgEl = document.getElementById('fileReadyImagePreview');
+      const iconBox = document.getElementById('fileReadyIconBox');
+      if (options.isImage) {
+        imgEl.src = blobUrl;
+        imgWrap.classList.remove('hidden');
+        iconBox.classList.add('hidden');
+      } else {
+        imgEl.src = '';
+        imgWrap.classList.add('hidden');
+        iconBox.classList.remove('hidden');
+      }
+
+      const dialerLink = document.getElementById('fileReadyDialerLink');
+      if (options.dialerPhone) {
+        dialerLink.href = `tel:${options.dialerPhone.replace(/[^\d+]/g, '')}`;
+        dialerLink.textContent = `Open ${options.dialerPhone} in Dialer (+ Add Contact)`;
+        dialerLink.classList.remove('hidden');
+      } else {
+        dialerLink.classList.add('hidden');
+      }
+
+      const copyBtn = document.getElementById('fileReadyCopyFallbackBtn');
+      if (options.fallbackCopyText) {
+        copyBtn.textContent = options.fallbackCopyLabel || 'Copy Data to Clipboard';
+        copyBtn.classList.remove('hidden');
+      } else {
+        copyBtn.classList.add('hidden');
+      }
+
+      const shareBtn = document.getElementById('fileReadyShareBtn');
+      const canShareFile =
+        fileObj &&
+        typeof navigator !== 'undefined' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [fileObj] });
+
+      if (canShareFile) {
+        shareBtn.textContent = options.shareLabel || 'Share / Save via Phone Menu';
+        shareBtn.classList.remove('hidden');
+      } else {
+        shareBtn.classList.add('hidden');
+      }
+
+      const sandboxNote = document.getElementById('sandboxWarningNote');
+      let isInIframe = false;
+      try { isInIframe = window.self !== window.top; } catch (e) { isInIframe = true; }
+      sandboxNote.classList.toggle('hidden', !isInIframe);
+
+      document.getElementById('fileReadyModal').classList.remove('hidden');
+    }
+
+    function formatPlainShareText(card) {
+      const lines = [card.name];
+      if (card.designation) lines.push(`Title: ${card.designation}`);
+      if (card.company) lines.push(`Company: ${card.company}`);
+      if (card.phones) lines.push(`Phone: ${card.phones}`);
+      if (card.email) lines.push(`Email: ${card.email}`);
+      if (card.website) lines.push(`Website: ${card.website}`);
+      if (card.address) lines.push(`Address: ${card.address}`);
+      return lines.join('\n');
+    }
+
+    function copyTextToClipboard(text, successMsg = 'Copied to clipboard!') {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg, 'success');
+      } catch (e) {
+        showToast('Could not copy automatically.', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function copyCardTextById(id) {
+      const card = cards.find((c) => c.id === id);
+      if (!card) return;
+      copyTextToClipboard(formatPlainShareText(card), 'Card details copied as text!');
+    }
+
+    async function shareCardViaSystemMenu(id) {
+      const card = cards.find((c) => c.id === id);
+      if (!card) return;
+      const text = formatPlainShareText(card);
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: `Business Card — ${card.name}`,
+            text: text,
+          });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      copyTextToClipboard(text, 'Phone share menu unavailable here — card text copied!');
+    }
+
+    function renderCardToPngBlob(card) {
+      return new Promise((resolve) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1050;
+        canvas.height = 600;
+        const ctx = canvas.getContext('2d');
+
+        const grad = ctx.createLinearGradient(0, 0, 1050, 600);
+        grad.addColorStop(0, '#0f172a');
+        grad.addColorStop(0.55, '#1e293b');
+        grad.addColorStop(1, '#312e81');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 1050, 600);
+
+        const glow = ctx.createRadialGradient(930, 90, 20, 930, 90, 260);
+        glow.addColorStop(0, 'rgba(99, 102, 241, 0.35)');
+        glow.addColorStop(1, 'rgba(99, 102, 241, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(600, 0, 450, 400);
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(24, 24, 1002, 552);
+
+        const rx = 890, ry = 60, rw = 96, rh = 96, r = 22;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.beginPath();
+        ctx.moveTo(rx + r, ry);
+        ctx.lineTo(rx + rw - r, ry);
+        ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + r);
+        ctx.lineTo(rx + rw, ry + rh - r);
+        ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - r, ry + rh);
+        ctx.lineTo(rx + r, ry + rh);
+        ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - r);
+        ctx.lineTo(rx, ry + r);
+        ctx.quadraticCurveTo(rx, ry, rx + r, ry);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 34px Inter, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(getInitials(card.name), 938, 109);
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+
+        ctx.fillStyle = '#a5b4fc';
+        ctx.font = '700 20px Inter, system-ui, sans-serif';
+        ctx.fillText((card.company || 'BUSINESS CARD').toUpperCase().slice(0, 48), 64, 96);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 46px Inter, system-ui, sans-serif';
+        ctx.fillText((card.name || 'Unnamed Contact').slice(0, 30), 64, 156);
+
+        if (card.designation) {
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '500 24px Inter, system-ui, sans-serif';
+          ctx.fillText(card.designation.slice(0, 52), 64, 198);
+        }
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(64, 236);
+        ctx.lineTo(986, 236);
+        ctx.stroke();
+
+        const drawWrappedRow = (label, value, startY) => {
+          if (!value) return startY;
+          ctx.fillStyle = '#818cf8';
+          ctx.font = '700 18px Inter, system-ui, sans-serif';
+          ctx.fillText(label, 64, startY);
+
+          ctx.fillStyle = '#f1f5f9';
+          ctx.font = '500 22px Inter, system-ui, sans-serif';
+
+          const maxW = 790;
+          const words = String(value).split(/\s+/);
+          let line = '';
+          let y = startY;
+          for (const w of words) {
+            const test = line ? `${line} ${w}` : w;
+            if (ctx.measureText(test).width > maxW && line) {
+              ctx.fillText(line, 190, y);
+              line = w;
+              y += 30;
+            } else {
+              line = test;
+            }
+          }
+          if (line) ctx.fillText(line, 190, y);
+          return y + 44;
+        };
+
+        let curY = 290;
+        curY = drawWrappedRow('PHONE', card.phones, curY);
+        curY = drawWrappedRow('EMAIL', card.email, curY);
+        curY = drawWrappedRow('WEB', card.website, curY);
+        curY = drawWrappedRow('ADDRESS', card.address, curY);
+
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.font = '600 15px Inter, system-ui, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText('CardVault AI', 986, 552);
+
+        canvas.toBlob((blob) => resolve(blob), 'image/png', 0.95);
+      });
+    }
+
+    async function shareCardAsImage(id) {
+      const card = cards.find((c) => c.id === id);
+      if (!card) return;
+
+      const blob = await renderCardToPngBlob(card);
+      if (!blob) {
+        showToast('Could not generate card image.', 'error');
+        return;
+      }
+
+      const safeName = (card.name || 'business_card').replace(/[^a-z0-9]+/gi, '_').toLowerCase();
+      const filename = `${safeName}_card.png`;
+
+      try {
+        const pngFile = new File([blob], filename, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [pngFile] })) {
+          await navigator.share({
+            title: `Business Card — ${card.name}`,
+            files: [pngFile],
+          });
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+
+      deliverGeneratedFile(blob, filename, 'Share Business Card Image', 'image/png', {
+        isImage: true,
+        skipAutoDownload: true,
+        downloadLabel: 'Save Card Image (PNG)',
+        shareLabel: 'Share Image via Phone Menu',
+        subtitle: 'Tap Share or Save below, or long-press the card image.',
+        fallbackCopyText: formatPlainShareText(card),
+        fallbackCopyLabel: 'Copy Card as Text Instead',
+        fallbackCopyToast: 'Card details copied as text!',
+      });
+    }
+
+    function downloadVCardById(id) {
+      const card = cards.find((c) => c.id === id);
+      if (!card) return;
+
+      const escapeVcf = (val) => String(val || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/;/g, '\\;').replace(/,/g, '\\,');
+      const nameParts = (card.name || '').trim().split(/\s+/);
+      const firstName = nameParts[0] || '';
+      const lastName = nameParts.slice(1).join(' ');
+
+      const vcfLines = [
+        'BEGIN:VCARD',
+        'VERSION:3.0',
+        `N:${escapeVcf(lastName)};${escapeVcf(firstName)};;;`,
+        `FN:${escapeVcf(card.name)}`,
+      ];
+
+      if (card.company) vcfLines.push(`ORG:${escapeVcf(card.company)}`);
+      if (card.designation) vcfLines.push(`TITLE:${escapeVcf(card.designation)}`);
+
+      const phones = parsePhoneList(card.phones);
+      phones.forEach((p, idx) => {
+        const type = idx === 0 ? 'CELL' : 'WORK';
+        vcfLines.push(`TEL;TYPE=${type}:${p.replace(/[^\d+]/g, '')}`);
+      });
+
+      if (card.email) vcfLines.push(`EMAIL;TYPE=WORK:${card.email.trim()}`);
+      if (card.website) {
+        const url = /^https?:\/\//i.test(card.website) ? card.website : `https://${card.website}`;
+        vcfLines.push(`URL:${url}`);
+      }
+      if (card.address) vcfLines.push(`ADR;TYPE=WORK:;;${escapeVcf(card.address)};;;;`);
+      if (card.notes) vcfLines.push(`NOTE:${escapeVcf(card.notes)}`);
+      vcfLines.push('END:VCARD');
+
+      const blob = new Blob([vcfLines.join('\r\n')], { type: 'text/vcard;charset=utf-8' });
+      const safeFilename = (card.name || 'contact').replace(/[^a-z0-9]+/gi, '_').toLowerCase();
+
+      deliverGeneratedFile(blob, `${safeFilename}.vcf`, 'Save to Phone Contacts', 'text/vcard', {
+        downloadLabel: 'Download Contact File (.vcf)',
+        shareLabel: 'Open in Contacts via Phone Menu',
+        subtitle: 'Download the .vcf file and tap it to add directly to Google Contacts.',
+        dialerPhone: phones[0] || null,
+        fallbackCopyText: formatPlainShareText(card),
+        fallbackCopyLabel: 'Copy Contact Details',
+        fallbackCopyToast: 'Contact details copied!',
+      });
+    }
+
+    // =========================================================================
+    // 8. EXCEL (.XLSX) EXPORT & IMPORT
+    // =========================================================================
+    function exportCardsToExcel() {
+      if (typeof XLSX === 'undefined') {
+        showToast('Excel library is still loading. Please try again in a moment.', 'error');
+        return;
+      }
+      if (cards.length === 0) {
+        showToast('No business cards to export yet.', 'info');
+        return;
+      }
+
+      const rows = cards.map((c) => ({
+        'Name': c.name || '',
+        'Designation': c.designation || '',
+        'Company Name': c.company || '',
+        'Phone Numbers': c.phones || '',
+        'Email': c.email || '',
+        'Website': c.website || '',
+        'Address': c.address || '',
+        'Notes': c.notes || '',
+        'Date Added': c.createdAt ? new Date(c.createdAt).toLocaleDateString() : '',
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(rows);
+      worksheet['!cols'] = [
+        { wch: 24 }, { wch: 24 }, { wch: 28 }, { wch: 28 },
+        { wch: 26 }, { wch: 22 }, { wch: 42 }, { wch: 26 }, { wch: 14 },
+      ];
+
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Business Cards');
+
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const filename = `CardVault_Contacts_${dateStamp}.xlsx`;
+      const wbArray = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+      const mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      const blob = new Blob([wbArray], { type: mimeType });
+
+      const headers = ['Name', 'Designation', 'Company Name', 'Phone Numbers', 'Email', 'Website', 'Address', 'Notes', 'Date Added'];
+      const tsvLines = [
+        headers.join('\t'),
+        ...rows.map((r) => headers.map((h) => String(r[h] || '').replace(/[\t\r\n]+/g, ' ')).join('\t')),
+      ];
+
+      deliverGeneratedFile(blob, filename, `Excel Backup Ready (${cards.length} cards)`, mimeType, {
+        downloadLabel: `Download ${filename}`,
+        shareLabel: 'Share / Save Excel via Phone Menu',
+        subtitle: 'Tap Download or Share to save your Excel file for backup or transfer.',
+        fallbackCopyText: tsvLines.join('\n'),
+        fallbackCopyLabel: 'Copy Table for Excel / Google Sheets',
+        fallbackCopyToast: 'Spreadsheet table copied! Paste into Excel or Google Sheets.',
+      });
+    }
+
+    async function importCardsFromExcel(file) {
+      if (!file) return;
+      if (typeof XLSX === 'undefined') {
+        showToast('Excel library not loaded yet.', 'error');
+        return;
+      }
+
+      try {
+        const buffer = await file.arrayBuffer();
+        const workbook = XLSX.read(buffer, { type: 'array' });
+        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+
+        let addedCount = 0;
+        let skippedDuplicates = 0;
+
+        for (const row of rows) {
+          const getCol = (...keys) => {
+            for (const k of keys) {
+              const foundKey = Object.keys(row).find((rk) => rk.trim().toLowerCase() === k.toLowerCase());
+              if (foundKey && String(row[foundKey]).trim()) return String(row[foundKey]).trim();
+            }
+            return '';
+          };
+
+          const candidate = {
+            name: getCol('Name', 'Full Name', 'Contact Name'),
+            designation: getCol('Designation', 'Title', 'Job Title', 'Role'),
+            company: getCol('Company Name', 'Company', 'Organization'),
+            phones: getCol('Phone Numbers', 'Phone', 'Mobile', 'Contact Number', 'Tel'),
+            email: getCol('Email', 'Email Address', 'E-mail'),
+            website: getCol('Website', 'Web', 'URL'),
+            address: getCol('Address', 'Office Address', 'Location'),
+            notes: getCol('Notes', 'Remarks'),
+            image: null,
+          };
+
+          if (!candidate.name && !candidate.phones && !candidate.email) continue;
+          if (!candidate.name) candidate.name = candidate.company || 'Imported Contact';
+
+          if (findDuplicateCard(candidate)) {
+            skippedDuplicates++;
+            continue;
+          }
+
+          const newCard = {
+            ...candidate,
+            id: generateId(),
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          };
+          cards.unshift(newCard);
+          await persistCardToStorage(newCard);
+          addedCount++;
+        }
+
+        renderCards();
+        showToast(
+          `Imported ${addedCount} card${addedCount === 1 ? '' : 's'}` +
+            (skippedDuplicates ? ` (${skippedDuplicates} duplicate${skippedDuplicates === 1 ? '' : 's'} skipped)` : ''),
+          'success'
+        );
+      } catch (err) {
+        showToast('Could not read Excel file. Please check the format.', 'error');
+      }
+    }
+
+    // =========================================================================
+    // 9. EVENT WIRING & INITIALIZATION
+    // =========================================================================
+    async function initApp() {
+      await initDB();
+      cards = await loadCardsFromStorage();
+      renderCards();
+
+      // Open Scan Modal triggers
+      document.getElementById('openScanBtn').addEventListener('click', () => openScanModal());
+      document.getElementById('mobileScanBtn').addEventListener('click', () => openScanModal());
+      document.getElementById('emptyScanBtn').addEventListener('click', () => openScanModal());
+      document.getElementById('closeScanModalBtn').addEventListener('click', closeScanModal);
+      document.getElementById('cancelFormBtn').addEventListener('click', closeScanModal);
+
+      // Excel Import / Export triggers
+      const triggerImport = () => document.getElementById('excelFileInput').click();
+      document.getElementById('importExcelBtn').addEventListener('click', triggerImport);
+      document.getElementById('mobileImportBtn').addEventListener('click', triggerImport);
+      document.getElementById('emptyImportBtn').addEventListener('click', triggerImport);
+      document.getElementById('excelFileInput').addEventListener('change', (e) => {
+        if (e.target.files[0]) importCardsFromExcel(e.target.files[0]);
+        e.target.value = '';
+      });
+
+      document.getElementById('exportExcelBtn').addEventListener('click', exportCardsToExcel);
+      document.getElementById('mobileExportBtn').addEventListener('click', exportCardsToExcel);
+
+      // Search & Sort
+      document.getElementById('searchInput').addEventListener('input', renderCards);
+      document.getElementById('sortSelect').addEventListener('change', renderCards);
+
+      // Camera & Image inputs
+      document.getElementById('cameraPhotoInput').addEventListener('change', (e) => handleSelectedImageFile(e.target.files[0]));
+      document.getElementById('galleryPhotoInput').addEventListener('change', (e) => handleSelectedImageFile(e.target.files[0]));
+      document.getElementById('toggleLiveCameraBtn').addEventListener('click', startLiveCamera);
+      document.getElementById('stopCameraBtn').addEventListener('click', stopLiveCamera);
+      document.getElementById('captureFrameBtn').addEventListener('click', captureFromLiveCamera);
+      document.getElementById('rescanBtn').addEventListener('click', runSmartScan);
+
+      // Live duplicate checks while typing
+      ['fieldName', 'fieldCompany', 'fieldPhones', 'fieldEmail'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', updateLiveDuplicateBanner);
+      });
+
+      // Form Submit with Duplicate Resolution
+      document.getElementById('cardForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const cardData = {
+          name: document.getElementById('fieldName').value.trim(),
+          designation: document.getElementById('fieldDesignation').value.trim(),
+          company: document.getElementById('fieldCompany').value.trim(),
+          phones: document.getElementById('fieldPhones').value.trim(),
+          email: document.getElementById('fieldEmail').value.trim(),
+          website: document.getElementById('fieldWebsite').value.trim(),
+          address: document.getElementById('fieldAddress').value.trim(),
+          notes: document.getElementById('fieldNotes').value.trim(),
+          image: currentScannedImageDataUrl,
+        };
+
+        if (!cardData.name) {
+          showToast('Please enter a contact name.', 'error');
+          return;
+        }
+
+        if (editingCardId) {
+          await commitCardSave(cardData, editingCardId);
+          return;
+        }
+
+        const dup = findDuplicateCard(cardData);
+        if (dup) {
+          pendingSaveCard = cardData;
+          pendingDuplicateMatch = dup.card;
+          document.getElementById('duplicateModalSummary').textContent =
+            `"${dup.card.name}" (${dup.card.company || 'No company'}) is already saved. ${dup.reason}. What would you like to do?`;
+          document.getElementById('duplicateModal').classList.remove('hidden');
+          return;
+        }
+
+        await commitCardSave(cardData);
+      });
+
+      // Duplicate Modal Actions
+      document.getElementById('dupUpdateBtn').addEventListener('click', async () => {
+        document.getElementById('duplicateModal').classList.add('hidden');
+        if (pendingSaveCard && pendingDuplicateMatch) {
+          await commitCardSave(pendingSaveCard, pendingDuplicateMatch.id);
+        }
+        pendingSaveCard = null;
+        pendingDuplicateMatch = null;
+      });
+      document.getElementById('dupSaveNewBtn').addEventListener('click', async () => {
+        document.getElementById('duplicateModal').classList.add('hidden');
+        if (pendingSaveCard) await commitCardSave(pendingSaveCard);
+        pendingSaveCard = null;
+        pendingDuplicateMatch = null;
+      });
+      document.getElementById('dupCancelBtn').addEventListener('click', () => {
+        document.getElementById('duplicateModal').classList.add('hidden');
+        pendingSaveCard = null;
+        pendingDuplicateMatch = null;
+      });
+
+      // Cards Grid Click Delegation
+      document.getElementById('cardsGrid').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (btn) {
+          e.stopPropagation();
+          const action = btn.dataset.action;
+          const id = btn.dataset.id;
+          if (action === 'vcard') downloadVCardById(id);
+          else if (action === 'share') shareCardViaSystemMenu(id);
+          else if (action === 'view') openDetailModal(id);
+          return;
+        }
+        const tile = e.target.closest('.card-tile');
+        if (tile) openDetailModal(tile.dataset.cardId);
+      });
+
+      // Detail Modal Actions
+      document.getElementById('closeDetailModalBtn').addEventListener('click', closeDetailModal);
+      document.getElementById('editDetailBtn').addEventListener('click', () => {
+        const card = cards.find((c) => c.id === activeCardId);
+        if (!card) return;
+        closeDetailModal();
+        openScanModal(card);
+      });
+      document.getElementById('deleteDetailBtn').addEventListener('click', () => {
+        const card = cards.find((c) => c.id === activeCardId);
+        if (!card) return;
+        document.getElementById('deleteModalText').textContent = `Delete "${card.name}" permanently from this device?`;
+        document.getElementById('deleteModal').classList.remove('hidden');
+      });
+
+      document.getElementById('saveToContactsBtn').addEventListener('click', () => downloadVCardById(activeCardId));
+      document.getElementById('shareSystemBtn').addEventListener('click', () => shareCardViaSystemMenu(activeCardId));
+      document.getElementById('shareImageBtn').addEventListener('click', () => shareCardAsImage(activeCardId));
+      document.getElementById('shareCopyBtn').addEventListener('click', () => copyCardTextById(activeCardId));
+
+      // Delete Confirmation Modal
+      document.getElementById('cancelDeleteBtn').addEventListener('click', () => {
+        document.getElementById('deleteModal').classList.add('hidden');
+      });
+      document.getElementById('confirmDeleteBtn').addEventListener('click', async () => {
+        if (!activeCardId) return;
+        const idToDelete = activeCardId;
+        cards = cards.filter((c) => c.id !== idToDelete);
+        await deleteCardFromStorage(idToDelete);
+        document.getElementById('deleteModal').classList.add('hidden');
+        closeDetailModal();
+        renderCards();
+        showToast('Business card deleted.', 'info');
+      });
+
+      // File Ready Modal Actions
+      document.getElementById('fileReadyShareBtn').addEventListener('click', async () => {
+        if (!activeFileReadyState || !activeFileReadyState.file || !navigator.share) return;
+        try {
+          await navigator.share({
+            title: activeFileReadyState.title,
+            files: [activeFileReadyState.file],
+          });
+        } catch (e) {}
+      });
+      document.getElementById('fileReadyCopyFallbackBtn').addEventListener('click', () => {
+        if (!activeFileReadyState || !activeFileReadyState.fallbackCopyText) return;
+        copyTextToClipboard(activeFileReadyState.fallbackCopyText, activeFileReadyState.fallbackCopyToast);
+      });
+      document.getElementById('fileReadyCloseBtn').addEventListener('click', () => {
+        document.getElementById('fileReadyModal').classList.add('hidden');
+      });
+
+      // Settings Modal (Optional Gemini API key for standalone Chrome use)
+      const openSettingsModal = () => {
+        document.getElementById('geminiKeyInput').value = localStorage.getItem(LS_API_KEY) || '';
+        document.getElementById('settingsModal').classList.remove('hidden');
+      };
+      document.getElementById('openSettingsBtn').addEventListener('click', openSettingsModal);
+      document.getElementById('openSettingsFromScanBtn').addEventListener('click', openSettingsModal);
+      document.getElementById('closeSettingsBtn').addEventListener('click', () => {
+        document.getElementById('settingsModal').classList.add('hidden');
+      });
+      document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+        const key = document.getElementById('geminiKeyInput').value.trim();
+        if (key) {
+          localStorage.setItem(LS_API_KEY, key);
+          document.getElementById('aiKeyHintBanner').classList.add('hidden');
+          showToast('Gemini API key saved! Tap Re-scan Image to use AI.', 'success');
+        } else {
+          localStorage.removeItem(LS_API_KEY);
+          showToast('API key cleared (using default / offline OCR).', 'info');
+        }
+        document.getElementById('settingsModal').classList.add('hidden');
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
